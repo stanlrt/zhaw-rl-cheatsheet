@@ -3,7 +3,7 @@
 #show: cheatsheet.with(
   info: (
     title: "RL",
-    authors: "Stanislas Laurent & Jonas Vonderhagen",
+    authors: ("Stanislas Laurent", "Jonas Vonderhagen"),
   ),
   layout: (
     font-size: 5.8pt
@@ -28,7 +28,7 @@
     "sum of future rewards based on current situation" \
     $gamma$: discount factor. $approx 0$ myopic, $approx 1$ farsighted
     
-  - *State-Value* function $V^pi (s) = EE_pi lr([underbrace(r_(t+1), "reward s > s'") + underbrace(gamma V^pi (S_(t+1)), "discount. val of next s") | S_t = s], size: #40%)$ \
+  - *State-Value* function $V_pi (s_t) = EE_pi lr([underbrace(r_(t+1), "reward s > s'") + underbrace(gamma V_pi (s_(t+1)), "discount. val of next state")], size: #40%)$ \
     \= expected return starting from $s$, following $pi$ \
     \= how good is $s$
     \ (Bellman equation)
@@ -55,7 +55,7 @@
 
   == On/off-policy
   - *On-policy*: the update is done by using the action the agent actually chose (even if random exploration)
-  - *Off-policy*: the update is done assuming the agent picked the best estimated action, even if it actually chose a random one
+  - *Off-policy*: the Target Policy (the one being learned, e.g., greedy) is different from the Behaviour Policy (the one generating data, e.g., historical doctor records or epsilon-greedy).
 ]
 
 = Algorithm Families
@@ -66,15 +66,10 @@
   #table(
     columns: 4,
     align: (left, left, left, left),
-    
-    [*Feature*], [*Dynamic Programming (DP)*], [*Monte Carlo (MC)*], [*Temporal Difference (TD)*],
-    
-    [*Model*], [Needs Environment Model ($cal(P), cal(R)$)], [*Model-Free* (Learns from experience)], [*Model-Free*],
-    
+    [*Feature*], [*Dynamic Programming*], [*Monte Carlo*], [*Temporal Difference*],
+    [*Model*], [Needs $cal(P), cal(R)$], [Model-Free], [Model-Free],
     [*Update*], [*Bootstraps* (guess from guess)], [*No Bootstrapping* (uses actual $G_t$)], [*Bootstraps* (guess from guess)],
-    
     [*Wait*], [Updates every state per iteration], [Must wait for *end of episode*], [Updates *every step* ($S_t -> S_(t+1)$)],
-
     [*Bias/variance*], [High/low], [Low/high]
   )
 
@@ -83,7 +78,7 @@
   - *No Bootstrapping*: Update estimates based on actual total return $G$
   - *Not possible in all env*: if trajs are too long or there is no terminal state
   - Can be used *both for value-based or policy-based* algos
-  - Usually *on-policy* (no random trajs/exploration)
+  - *On-policy* follows the agent's policy to build the trajs
   - *Pro/cons*: Unbiased estimates (on-policy)/ but high variance + wait for episode
   // #image("MonteCarlo_Pseudo.png") WRONG
 
@@ -123,6 +118,15 @@ Repeat until Δ < t:
 
   // $V_(k+1)(s) arrow.l max_a sum_(s') P(s'|s,a)[R(s,a,s') + gamma V_k (s')]$ \
   $V_k^* (s) = max_a sum_(s') underbrace(P(s' | s, a), "transition proba") lr((underbrace(r_(t+1), "reward s > s'") + gamma underbrace(V_(k-1)^* (s'), "precalc. val of s'")), size: #40%)$
+
+  == Temporal Difference (TD)
+  Update guesses mid-episode without waiting for final result (e.g. reach treasure)
+
+  - $Q(s, a) <- Q(s, a) + alpha times underbrace(overbrace([r + gamma max_(a') Q(s', a')), "TD Target") - Q(s, a)], "TD Error" (delta))$
+  - *TD target*: new improved estimate, based on real reward we just got and discounted ($gamma$) future guess.
+  - *TD error $delta$*: $"target" - "old estimate"$, the gap between the old and new estimates. \
+    $delta > 0$: outcome better than expected, $delta = 0$ agent learnt transition perfectly
+  - *Learning rate *$alpha$: how much the TD error modifies the current estimate
 ]
 
 = Q-Learning
@@ -160,19 +164,9 @@ Repeat until Δ < t:
     underbrace(0, "Old val")
   ], size: #40%) = bold(0.009) $
 
+      _Note: even if the agent went left, the update would still use $0.1$ since it's the highest neighbouring Q-val _
+
   // #image("q-learning-trace.png")
-]
-
-= Temporal Difference (TD) Mechanism
-
-#container[
-  Update guesses mid-episode without waiting for final result (e.g. reach treasure)
-
-  - $Q(s, a) <- Q(s, a) + alpha times underbrace(overbrace([r + gamma max_(a') Q(s', a')), "TD Target") - Q(s, a)], "TD Error" (delta))$
-  - *TD target*: new improved estimate, based on real reward we just got and discounted ($gamma$) future guess.
-  - *TD error $delta$*: $"target" - "previous estimate"$, the gap between the old and new estimates. \
-    $delta > 0$: outcome better than expected, $delta = 0$ agent learnt transition perfectly
-  - *Learning rate *$alpha$: how much the TD error modifies the current estimate
 ]
 
 = Policy-based RL
@@ -218,19 +212,30 @@ Repeat until Δ < t:
 = A2C - Actor-Critic
 
 #container[
-- *Goal:* Learn Policy $(pi_theta)$ and Value $(V_w)$ simultaneously.
-- *Advantage* $(delta)$: Using a baseline $(V)$ to reduce variance/instability.
-- *n-step-Approach*: looking ahead multiple steps (s, r) to not wait for entire episode
+  - *Goal:* Learn Policy $(pi_theta)$ and Value $(V_w)$ simultaneously.
+  - *Concept:* Use the Critic (learned value function) to rate the decision by the Actor (policy function) *at every step*
+  - *Advantage* $(delta)$: Using a baseline $(V)$ to reduce variance/instability, and simultaneity for faster learning.
+  - *n-step-Approach*: looking ahead multiple steps (s, r) to not wait for entire episode. + "Ground truth" replace inaccurate estimations, - wait for gathering estimations
 
-1. Initialise $theta$ and $w$ arbitrarily
-2. loop for each episode:
-  3. Initialise $I <- 1, t <- 0, and s$
-  4. While $s eq.not$ terminal:
-    5. *Action:* $a tilde pi(s, theta)$, get $s', r $ *(Actor acts)*
-    6. *Adv:* $delta = underbrace(G_(t:t+n), "Target") - underbrace(V(s, w), "Baseline")$ ($G_(t:t+n) = underbrace((sum_(k=0)^(n-1) gamma^k r_(t+k+1) + gamma^n V_(t+n)), "n-step Target")$)
-    7. *Critic Update:* $w arrow.l w + alpha_w delta nabla V(s) $ *(Minimise prediction error)*
-    8. *Actor Update:* $theta arrow.l theta + alpha_theta I delta nabla_pi (a|s)$ *(Reinforces good actions)*
-  9. *Next:* $I arrow.l gamma I, s arrow.l s'$
+  == REINFORCE with advantage + n-step
+  1. Initialise $theta$ and $w$ arbitrarily
+  2. loop for each episode:
+    3. Initialise $I <- 1, t <- 0, and s$
+    4. While $s eq.not$ terminal:
+      5. *Action:* $a tilde pi(s, theta)$, get $s', r $ *(Actor acts)*
+      6. *Adv:* $
+          delta = underbrace(G_(t:t+n), "Target") - underbrace(V(s, w), "Baseline")$
+      7. *Critic Update:* $w arrow.l w + alpha_w delta nabla V(s) $ *(Minimise prediction error)*
+      8. *Actor Update:* $theta arrow.l theta + alpha_theta gamma^t delta nabla_pi (a|s)$ *(Reinforces good actions)*
+    9. *Next:* $s arrow.l s'$
+
+  == N-step Temporal Difference *$G_(t:t+n)$*
+  1. Generate next $n$ steps in traj.
+  2. Sum the discounted rewards \
+     $G_(t:t+n) := underbrace(r + gamma r' + dots + gamma^(n-1) r_(n-1), "discounted return of next n steps") + gamma^n underbrace(Q(s_n, a_n), "rest of traj")$
+  3. Update $Q(s_t, a_t) arrow.l Q(s_t, a_t ​) + α(G_(t : t + n) ​ − Q(s_t , a_t))$
+
+  _Note: we store the rewards in a sliding window buffer, but not the Q function_
 ]
 
 = Action Selection & Exploration/exploitation
@@ -259,21 +264,48 @@ Repeat until Δ < t:
     *Optimism:* favour uncertain actions (low $N ->$ high $hat(U)_t (s, a)$)]
   )
   
-== Benefits
-- *$epsilon$-Greedy*: Simple but Inefficient; explores "bad" & "promising" actions equally.
-- *Softmax*: Focuses exploration on promising actions.
-- *UCB*: Systematic exploration of the unknown ("optimism").
-
-== Regret (Opportunity Loss) in RL
-- *Definition:* Measures loss vs. the optimal action.
-  - *Instant Regret* $(l_t)$: Loss at one step $t$. $l_t = V^*(s) - Q(s,a)$ ($l_t = bb(E)[V^*(s_t) - Q^pi (s_t, a_t)]$).
-  - *Total Regret* $(L_t)$: Cumulative loss over time. $L_t = sum l_t$ ($L_t = bb(E)[sum_(tau=1)^t V^*(s_tau) - Q^pi (s_tau, a_tau)]$).
-- *Key Goal:* Maximise Cumulative Reward $equiv$ Minimise Total Regret.
-- *Strategy Comparison:*
-  - *Linear Regret:* $epsilon$-Greedy (constant $epsilon$) keeps exploring forever $arrow$ regret grows linearly (bad).
-  - *Logarithmic Regret:* Decaying $epsilon$-Greedy reduces exploration $arrow$ regret grows slowly (good).
+  == Benefits
+  - *$epsilon$-Greedy*: Simple but Inefficient; explores "bad" & "promising" actions equally.
+  - *Softmax*: Focuses exploration on promising actions.
+  - *UCB*: Know entire state space $->$ optimal policy, increased confidence about state return, good coverage while still trusting policy
+  
+  == Regret (Opportunity Loss) in RL
+  - *Definition:* Measures loss vs. the optimal action.
+    - *Instant Regret* $(l_t)$: Loss at one step $t$. $l_t = V^*(s) - Q(s,a)$ ($l_t = bb(E)[V^*(s_t) - Q^pi (s_t, a_t)]$).
+    - *Total Regret* $(L_t)$: Cumulative loss over time. $L_t = sum l_t$ ($L_t = bb(E)[sum_(tau=1)^t V^*(s_tau) - Q^pi (s_tau, a_tau)]$).
+  - *Key Goal:* Maximise Cumulative Reward $equiv$ Minimise Total Regret.
+  - *Strategy Comparison:*
+    - *Linear Regret:* $epsilon$-Greedy (constant $epsilon$) keeps exploring forever $arrow$ regret grows linearly (bad).
+    - *Logarithmic Regret:* Decaying $epsilon$-Greedy reduces exploration $arrow$ regret grows slowly (good).
 ]
 
+= Improve Value-/Policy Optimization Algos
+
+#container[
+  == Double-Q-Learning
+  - *Problem*: Bias: Q chooses states based on own expectations
+  - *Solution*: Decouple Q we learn from Q we act on $->$ reduce noise, "doublecheck" single bad experience $->$ more stable, faster learning
+  1. Initialise $Q_1(s,a), Q_2(s,a)$
+  2. Loop for each episode:
+    3. $epsilon$-greedy $Q_1+Q_2$$->a$; break ties randomly *(combined knowledge)*
+    4. take action $a$; observe $s', r = R(s,a,s)$ *(environment reward)*
+    5. proba 0.5: (actor: $Q_1$, evaluator: $Q_2$)
+      $
+      Q_1(s, a) arrow.l Q_1(s, a) + alpha(r +gamma Q_2(s', op("argmax")_(a_s) Q_1(s', a_s)) - Q_1(s, a))
+      $
+    6. else: (actor: $Q_2$, evaluator: $Q_1$)
+      $
+      Q_2(s, a) arrow.l Q_2(s, a) + alpha(r +gamma Q_1(s', op("argmax")_(a_s) Q_2(s', a_s)) - Q_2(s, a))
+      $
+    7. $s <- s'$
+  8. while $s eq.not$ terminal
+  == Other Options
+  - *Delayed Q-Learning*: Gather multiple r samples for same $(s,a)$ $->$ avg $->$ filter noise, circumvent outliers in proba. envirs. $->$ + accuracy, - slower
+  - *Opposition Learning*: Go against policy in early training $->$ avoid local optima through type of exploration
+  == MC with Importance Sampling
+  - *Goal*: *Off-Policy*: Act on policy *$b$* to learn policy *$pi$*
+  - *Importance Sampling Ratio $rho$*: estim. likelihood of $b$-sequence under $pi$, environment probas cancel out: $product (pi(a|s))/(b(a|s))$
+]
 
 //TODEL
 #image("Algorithms.png")
