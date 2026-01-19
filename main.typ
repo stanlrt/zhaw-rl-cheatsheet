@@ -1,9 +1,5 @@
 #import "lib.typ": *
 
-#import "@preview/algorithmic:1.0.7"
-#import algorithmic: algorithm, algorithm-figure, style-algorithm
-#show: style-algorithm
-
 #show: cheatsheet.with(
   info: (
     title: "RL",
@@ -16,27 +12,50 @@
 
 #show math.equation.where(block: true): set align(left)
 
-= Basics
+= Environment, model & agent
 
 #container[
-  == Model approximation
+  == Markov Decision Process environment
   - State $S$: current coordinates
   - Action $A$: all possible moves from $S$
-  - Proba $cal(P)$: proba of moving to $S'$ by performing $A$
+  - Proba $cal(P)$: proba of moving rom $S$ to $S'$ by performing $A$
   - Reward $R$: number received after transitioning to $S'$
 
-  *Markov* property: future depends on current state $s$ only, not previous history, time-independent
+  *Markov property*: future depends on current state $s$ only, not previous history or current time step
 
   == Return & value
-  - Cumulative Return $*G*_t & = r_(t+1) + gamma r_(t+2) + gamma^2 r_(t+3) + ... \
-    & = "sum of future rewards"$ \
+  - Cumulative *Return* $G_t & = r_(t+1) + gamma r_(t+2) + gamma^2 r_(t+3) + ...$ \
+    "sum of future rewards based on current situation" \
     $gamma$: discount factor. $approx 0$ myopic, $approx 1$ farsighted
-  - *State-Value* function $V_pi (s)$ \
+    
+  - *State-Value* function $V^pi (s) = EE_pi lr([underbrace(r_(t+1), "reward s > s'") + underbrace(gamma V^pi (S_(t+1)), "discount. val of next s") | S_t = s], size: #40%)$ \
     \= expected return starting from $s$, following $pi$ \
     \= how good is $s$
+    \ (Bellman equation)
   - *Action-Value* function $Q_pi (s, a)$ \
     \= expected return starting from $s$, doing $a$, following $pi$ \
     \= how good is it to do $a$ when I'm in $s$ and following $pi$
+
+  == Model Based vs Model Free
+  - *Model-free*: agent does not know $cal(P)$
+  - *Model-based*: agent knows $cal(P)$ but must still find optimal strategy
+  - Experience $->$ learn model $->$ plan value-function / policy
+  - *Advantage*: Learn model by supervised learning methods, reason about model uncertainty
+  - *Disadvantage*: Need learn model + approx. value/policy $->$ 2 source approximation error
+
+  == Episode, time-step, epoch
+  - *Episode*: full trajectory from start to terminal state
+  - *Time-step*: move to a new state
+  - *Epoch*: for deep-learning algos, full pass over the Replay Buffer
+
+  == Offline vs online training
+  - *Offline:* agent does not interact with real env. but with pre-recorded histories
+    - *Pros*: safe (no real patients), easy human review, data util
+    - *Cons*: agent might not learn how to handle non-recorded situations, if data is poor agent might not find good policies
+
+  == On/off-policy
+  - *On-policy*: the update is done by using the action the agent actually chose (even if random exploration)
+  - *Off-policy*: the update is done assuming the agent picked the best estimated action, even if it actually chose a random one
 ]
 
 = Algorithm Families
@@ -55,25 +74,55 @@
     [*Update*], [*Bootstraps* (guess from guess)], [*No Bootstrapping* (uses actual $G_t$)], [*Bootstraps* (guess from guess)],
     
     [*Wait*], [Updates every state per iteration], [Must wait for *end of episode*], [Updates *every step* ($S_t -> S_(t+1)$)],
+
+    [*Bias/variance*], [High/low], [Low/high]
   )
 
-  == Monte Carlo
-  - No Bootstrapping: Update estimates based on actual total return $G$
-  - Pro/cons: Unbiased estimates (on-policy)/ but high variance + wait for episode
-  - not possible in any environment (long episodes)
-  - Can be used for value-based or policy-based algos
-  #image("MonteCarlo_Pseudo.png")
+  == Monte-Carlo
+  - *Concept:* Complete whole trajectory (episode) until terminal state before updating the policy (DFS-like)
+  - *No Bootstrapping*: Update estimates based on actual total return $G$
+  - *Not possible in all env*: if trajs are too long or there is no terminal state
+  - Can be used *both for value-based or policy-based* algos
+  - Usually *on-policy* (no random trajs/exploration)
+  - *Pro/cons*: Unbiased estimates (on-policy)/ but high variance + wait for episode
+  // #image("MonteCarlo_Pseudo.png") WRONG
+
+  ```text
+Init V(s) arbitrarily (e.g., 0 for all s)
+Init Returns(s) as empty list for each state
+
+Repeat for each episode:
+    Generate a complete episode using policy π:
+        s0, a0, r1, s1, a1, r2, ..., sT (terminal)
+    
+    For each state st visited in the episode:
+        Compute return: Gt = sum_{k=t+1 to T} r_k * γ^(k-t-1) 
+        Append Gt to Returns(st)
+        V(st) ← average of all returns in Returns(st)
+  ```
+  
   $V_(k+1)^pi (s) arrow.l bb(E)[V_k^pi (s) + alpha(G - V_k^pi (s)) | s]$
 
   == Dynamic Programming
-  - Bootstrapping: update estimates based on prev. estimates not waiting for final outcome
-  - Pro/Cons: Optimal Policy guaranteed but expensive ()
+  - *Concept*: Use model to obtain real values, backtrack from them. Try all trajectories (BFS-like)
+  - *Bootstrapping*: update estimates based on prev. estimates not waiting for final outcome
+  - *Optimal Policy guaranteed*: uses real values bc *model-based*
+  - *Cons*: Expensive, curse of dim, might not be possible to put env. back into previous state to try all trajs
 
-  $V_(k+1)(s) arrow.l max_a sum_(s') P(s'|s,a)[R(s,a,s') + gamma V_k (s')]$
+  ```text
+Init V(s) arbitrarily (e.g., 0 for all s)
+Set threshold t (small positive number for convergence)
 
-  == On/off-policy
-  - *On-policy*: the update is done by using the action the agent actually chose (even if random exploration)
-  - *Off-policy*: the update is done assuming the agent picked the best estimated action, even if it actually chose a random one
+Repeat until Δ < t:
+    Δ ← 0
+    For each state s:
+        v ← V(s)
+        V(s) ← max_a sum_{s'} P(s'|s,a)[r(s,a,s') + γV(s')]
+        Δ ← max(Δ, |v - V(s)|)
+  ```
+
+  // $V_(k+1)(s) arrow.l max_a sum_(s') P(s'|s,a)[R(s,a,s') + gamma V_k (s')]$ \
+  $V_k^* (s) = max_a sum_(s') underbrace(P(s' | s, a), "transition proba") lr((underbrace(r_(t+1), "reward s > s'") + gamma underbrace(V_(k-1)^* (s'), "precalc. val of s'")), size: #40%)$
 ]
 
 = Q-Learning
@@ -89,8 +138,29 @@
 
   The correct path slowly propagates backward, one state at a time
 
-  //TODO redo cleanly, Gemini says it will very likely come in the exam
-  #image("q-learning-trace.png")
+  0. Env: $S_1 arrow.l.r S_2 arrow.l.r S_3 arrow.l.r "Goal (+1)" space space alpha = 0.1 space space gamma = 0.9$
+  1. Init all $Q(s,a) = 0$
+  2. Episode 1: Agent does $S_3 arrow.r "Goal"$\
+     $ Q(S_3, "Right") arrow.l 
+      underbrace(0, "Old val") + 
+      underbrace(0.1, alpha) lr([
+        underbrace(1, r) + 
+        underbrace(0.9, gamma) dot
+        underbrace(0, max_a' Q(s', a')) - 
+        underbrace(0, "Old val")]
+      , size: #40%) = bold(0.1) 
+      $
+    3. Episode 2: Agent does $S_2 arrow.r S_3$\
+       $ Q(S_2, "Right") arrow.l 
+  underbrace(0, "Old val") + 
+  underbrace(0.1, alpha) lr([
+    underbrace(0, r) + 
+    underbrace(0.9, gamma) dot
+    underbrace(0.1, max_a' Q(S_3, a')) - 
+    underbrace(0, "Old val")
+  ], size: #40%) = bold(0.009) $
+
+  // #image("q-learning-trace.png")
 ]
 
 = Temporal Difference (TD) Mechanism
@@ -110,12 +180,12 @@
 #container[
   - *Concept*: instead of learning a Value Function, we learn a proba distrib. (policy), that outputs the action depending on the state. 
   - *Policy function*: $pi_theta (s, a) = PP [a|s, theta]$
+    - *Requirements*: differentiable, outputs proba (0 to 1)
   - *Objective/score of policy*: $J(theta)$,
     equivalent to Expected Return $G$, how much return the policy gives us, *must be maximised*
   - *Advantages*: Better convergence, often $pi$ simpler than $V(s)$/$Q(s,a)$, effective in high-dim/continuous spaces, can learn stochastic policies
   - *Disadvantages*: local (not global) minima, policy eval. inefficient + high variance
-  - *Requirements*: differentiable, outputs proba (0 to 1)
- 
+
   == Gradient-based RL
   1. Initialise $theta$
   2. Loop
@@ -126,7 +196,7 @@
                      // & = space prop sum_(a in cal(A)) [Q(s,a) dot pi(a mid(|) s)] \
                      // & = space prop sum_(a in cal(A)) [Q(s,a) dot pi(a mid(|) s) dot nabla ln pi(a mid(|) s)]  
                      & = space prop bb(E)_pi [G dot nabla ln (pi(a mid(|) s))]
-       $  
+       $
        - $nabla ln (pi(a mid(|) s))$ gives the direction that increases the proba of taking $a$ when in state $s$
        - $G$ / $ Q(s,a)$ is the weight. If the reward return is high, we take a big step in the direction. If it's negative, we go in the opposite direction to make $a$ less likely (avoid it).
        - $bb(E)$ is the average of the many samples we observed (we can't observe all)
@@ -135,7 +205,7 @@
   _Unvisited states don’t affect the gradient_
 
   == REINFORCE (On-Policy)
-  - *MC-based*, policy needs to be differentiable (NN/logistic)
+  - *MC-based*, but *on-policy* (no random sampling). Policy needs to be differentiable (NN/logistic).
   1. Initialise parameters $theta$ arbitrarily
   2. Loop for each episode:
     1. Generate trajectory following $pi(a mid(|) s, theta)$
@@ -152,14 +222,13 @@
 - *Advantage* $(delta)$: Using a baseline $(V)$ to reduce variance/instability.
 - *n-step-Approach*: looking ahead multiple steps (s, r) to not wait for entire episode
 
-== The Algorithm:
 1. Initialise $theta$ and $w$ arbitrarily
 2. loop for each episode:
   3. Initialise $I <- 1, t <- 0, and s$
   4. While $s eq.not$ terminal:
     5. *Action:* $a tilde pi(s, theta)$, get $s', r $ *(Actor acts)*
     6. *Adv:* $delta = underbrace(G_(t:t+n), "Target") - underbrace(V(s, w), "Baseline")$ ($G_(t:t+n) = underbrace((sum_(k=0)^(n-1) gamma^k r_(t+k+1) + gamma^n V_(t+n)), "n-step Target")$)
-    7. *Critic Update:* $w arrow.l w + alpha_w delta nabla V(s) $ *(Minimize prediction error)*
+    7. *Critic Update:* $w arrow.l w + alpha_w delta nabla V(s) $ *(Minimise prediction error)*
     8. *Actor Update:* $theta arrow.l theta + alpha_theta I delta nabla_pi (a|s)$ *(Reinforces good actions)*
   9. *Next:* $I arrow.l gamma I, s arrow.l s'$
 ]
@@ -177,16 +246,16 @@
     stroke: none,
     row-gutter: 0.5em,
     align: (left, left),
-    [*1. Greedy*], [$a = op("argmax")_a Q(s,a)$ (linear total regret)],
+    [*Greedy*], [$a = op("argmax")_a Q(s,a)$ (linear total regret)],
     
-    [*2. $epsilon$-Greedy*], [$epsilon arrow$ Random, $1-epsilon arrow$ Greedy (linear total regret)],
+    [*$epsilon$-Greedy*], [$epsilon arrow$ Random, $1-epsilon arrow$ Greedy (linear total regret)],
     
-    [*3. Decaying $epsilon$*], [Annealing: Explore early $arrow$ Exploit late (logarithmic asymptotic total regret)],
+    [*Decaying $epsilon$*], [Annealing: Explore early $arrow$ Exploit late (logarithmic asymptotic total regret)],
     
-    [*4. Softmax*], [$P(a) = (e^(Q(s,a)\/tau))/(sum_(b in cal(A)) e^(Q(s,b)\/tau))$. $tau arrow.t$ Random, $tau arrow.b$ Greedy \
+    [*Softmax*], [$P(a) = (e^(Q(s,a)\/tau))/(sum_(b in cal(A)) e^(Q(s,b)\/tau))$. $tau arrow.t$ Random, $tau arrow.b$ Greedy \
     *Probability Matching:* Proba a / expect. award a],
     
-    [*5. UCB*], [$a_t = op("argmax")_(a in cal(A)) hat(Q)_t (s, a) + hat(U)_t (s, a)$ \
+    [*UCB*], [$a_t = op("argmax")_(a in cal(A)) hat(Q)_t (s, a) + hat(U)_t (s, a)$ \
     *Optimism:* favour uncertain actions (low $N ->$ high $hat(U)_t (s, a)$)]
   )
   
@@ -199,20 +268,12 @@
 - *Definition:* Measures loss vs. the optimal action.
   - *Instant Regret* $(l_t)$: Loss at one step $t$. $l_t = V^*(s) - Q(s,a)$ ($l_t = bb(E)[V^*(s_t) - Q^pi (s_t, a_t)]$).
   - *Total Regret* $(L_t)$: Cumulative loss over time. $L_t = sum l_t$ ($L_t = bb(E)[sum_(tau=1)^t V^*(s_tau) - Q^pi (s_tau, a_tau)]$).
-
 - *Key Goal:* Maximise Cumulative Reward $equiv$ Minimise Total Regret.
-
 - *Strategy Comparison:*
   - *Linear Regret:* $epsilon$-Greedy (constant $epsilon$) keeps exploring forever $arrow$ regret grows linearly (bad).
   - *Logarithmic Regret:* Decaying $epsilon$-Greedy reduces exploration $arrow$ regret grows slowly (good).
 ]
 
-= Model Based vs Model Free
 
-#container[
-  - Experience $->$ learn model $->$ plan value-function / policy
-  - *Advantage*: Learn model by supervised learning methods, reason about model uncertainty
-  - *Disadvantage*: Need learn model + approx. value/policy $->$ 2 source approximation error
-]
-
+//TODEL
 #image("Algorithms.png")
