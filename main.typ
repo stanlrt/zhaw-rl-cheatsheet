@@ -27,7 +27,6 @@
   - Cumulative *Return* $G_t & = r_(t+1) + gamma r_(t+2) + gamma^2 r_(t+3) + ...$ \
     "sum of future rewards based on current situation" \
     $gamma$: discount factor. $approx 0$ myopic, $approx 1$ farsighted
-    
   - *State-Value* function $V_pi (s_t) = EE_pi lr([underbrace(r_(t+1), "reward s > s'") + underbrace(gamma V_pi (s_(t+1)), "discount. val of next state")], size: #40%)$ \
     \= expected return starting from $s$, following $pi$ \
     \= how good is $s$
@@ -35,13 +34,14 @@
   - *Action-Value* function $Q_pi (s, a)$ \
     \= expected return starting from $s$, doing $a$, following $pi$ \
     \= how good is it to do $a$ when I'm in $s$ and following $pi$
+  - Estimating $Q(s,a)$ is required for Model-Free Control because it allows the agent to select the best action ($op("argmax")_a Q$) directly without needing the environment's transition model,.
 
   == Model Based vs Model Free
   - *Model-free*: agent does not know $cal(P)$
   - *Model-based*: agent knows $cal(P)$ but must still find optimal strategy
   - Experience $->$ learn model $->$ plan value-function / policy
-  - *Advantage*: Learn model by supervised learning methods, reason about model uncertainty
-  - *Disadvantage*: Need learn model + approx. value/policy $->$ 2 source approximation error
+  - *Pros*: Learn model by supervised learning methods, reason about model uncertainty
+  - *Cons*: Need learn model + approx. value/policy $->$ 2 source approximation error
 
   == Episode, time-step, epoch
   - *Episode*: full trajectory from start to terminal state
@@ -61,7 +61,7 @@
 = Algorithm Families
 
 #container[
-  #image("compare_methods.png")
+  #image("compare_methods.png", width: 92.14%)
 
   #table(
     columns: 4,
@@ -243,40 +243,48 @@ Repeat until Δ < t:
 #container[
   // Core Concept
   *Trade-off:* Balancing trial of new actions (Exploration) vs. maximising known rewards (Exploitation).
+
+  == Regret (Opportunity Loss)
+  - *Instant Regret* $(l_t)$: Loss at one step $t$.  \
+    $l_t = bb(E) lr([underbrace(V^*(s_t), "opti ret. at s") - Q_pi (s_t, a_t)], size: #40%)$
+  - *Total Regret* $(L_t)$: Cumulative loss over time. \
+    $L_t = sum l_t = bb(E)[sum_(tau=1)^t V^*(s_tau) - Q_pi (s_tau, a_tau)]$
+  - *Key Goal:* Maximise Cumulative Reward $equiv$ Minimise Total Regret.
+  - *Strategy Comparison:*
+    - *Linear Regret:*  We keep exploring forever $arrow$ regret grows linearly (bad).
+    - *Logarithmic Regret:* We reduce exploration $arrow$ regret grows slowly (good).
+
+  == Strats
+  #v(-0.2cm)
   
-  // Strategies Table
   #table(
     columns: (auto, 1fr),
     inset: 01pt,
     stroke: none,
-    row-gutter: 0.5em,
+    row-gutter: 1em,
     align: (left, left),
-    [*Greedy*], [$a = op("argmax")_a Q(s,a)$ (linear total regret)],
+    [*Greedy*], [$a = op("argmax")_a Q(s,a)$ #h(1.85cm) (linear total regret)],
     
-    [*$epsilon$-Greedy*], [$epsilon arrow$ Random, $1-epsilon arrow$ Greedy (linear total regret)],
+    [*$epsilon$-Greedy*], [$epsilon arrow$ Random, $1-epsilon arrow$ Greedy #h(1cm) (linear total regret)],
     
-    [*Decaying $epsilon$*], [Annealing: Explore early $arrow$ Exploit late (logarithmic asymptotic total regret)],
+    [*Decaying $epsilon$*], [Annealing: Explore early $arrow$ Exploit late #h(0.4cm) (log total regret)],
     
     [*Softmax*], [$P(a) = (e^(Q(s,a)\/tau))/(sum_(b in cal(A)) e^(Q(s,b)\/tau))$. $tau arrow.t$ Random, $tau arrow.b$ Greedy \
     *Probability Matching:* Proba a / expect. award a],
     
-    [*UCB*], [$a_t = op("argmax")_(a in cal(A)) hat(Q)_t (s, a) + hat(U)_t (s, a)$ \
-    *Optimism:* favour uncertain actions (low $N ->$ high $hat(U)_t (s, a)$)]
+    [*UCB*], 
+    [
+      $a_t = op("argmax")_(a in cal(A)) underbrace(hat(Q)_t (s, a), "curr. estimation") + underbrace(hat(U)_t(s, a), "bonus due too low visit count")$
+      
+      *Optimism:* give high bonus to less familiar actions/states, \ $arrow.b N -> space arrow.t hat(U)_t (s, a)$ \
+      $N_t(s,a) eq.def "how many times" s "was visited"$
+    ]
   )
   
   == Benefits
   - *$epsilon$-Greedy*: Simple but Inefficient; explores "bad" & "promising" actions equally.
   - *Softmax*: Focuses exploration on promising actions.
   - *UCB*: Know entire state space $->$ optimal policy, increased confidence about state return, good coverage while still trusting policy
-  
-  == Regret (Opportunity Loss) in RL
-  - *Definition:* Measures loss vs. the optimal action.
-    - *Instant Regret* $(l_t)$: Loss at one step $t$. $l_t = V^*(s) - Q(s,a)$ ($l_t = bb(E)[V^*(s_t) - Q^pi (s_t, a_t)]$).
-    - *Total Regret* $(L_t)$: Cumulative loss over time. $L_t = sum l_t$ ($L_t = bb(E)[sum_(tau=1)^t V^*(s_tau) - Q^pi (s_tau, a_tau)]$).
-  - *Key Goal:* Maximise Cumulative Reward $equiv$ Minimise Total Regret.
-  - *Strategy Comparison:*
-    - *Linear Regret:* $epsilon$-Greedy (constant $epsilon$) keeps exploring forever $arrow$ regret grows linearly (bad).
-    - *Logarithmic Regret:* Decaying $epsilon$-Greedy reduces exploration $arrow$ regret grows slowly (good).
 ]
 
 = Improve Value-/Policy Optimization Algos
@@ -299,13 +307,37 @@ Repeat until Δ < t:
       $
     7. $s <- s'$
   8. while $s eq.not$ terminal
+  
   == Other Options
   - *Delayed Q-Learning*: Gather multiple r samples for same $(s,a)$ $->$ avg $->$ filter noise, circumvent outliers in proba. envirs. $->$ + accuracy, - slower
   - *Opposition Learning*: Go against policy in early training $->$ avoid local optima through type of exploration
   == MC with Importance Sampling
   - *Goal*: *Off-Policy*: Act on policy *$b$* to learn policy *$pi$*
   - *Importance Sampling Ratio $rho$*: estim. likelihood of $b$-sequence under $pi$, environment probas cancel out: $product (pi(a|s))/(b(a|s))$
+
+  === Off-Policy MC Control
+  
+  *Initialise:* $Q(s,a) in RR$ arbitrarily $forall s in S, a in cal(A)(s)$; $C(s,a) arrow.l 0$; $pi(s) arrow.l op("argmax")_a Q(s,a)$
+  
+  *Loop Forever (each episode):*
+  
+  1. Select behaviour policy $b$ (soft, covers all actions $pi$ might take)
+  2. Generate episode using $b$: $S_0, A_0, R_1, ..., S_(T-1), A_(T-1), R_T$
+  3. $G arrow.l 0$, $W arrow.l 1$
+  4. *For* $t = T-1, T-2, ..., 0$: \
+    $G arrow.l gamma G + R_(t+1)$ *(Accumulate Return)*
+
+    $C(S_t, A_t) arrow.l C(S_t, A_t) + W$ *(Sum Weights)*
+    
+    $Q(S_t, A_t) arrow.l Q(S_t, A_t) + W/(C(S_t, A_t)) [G - Q(S_t, A_t)]$ *(Update value)*
+    
+    $pi(S_t) arrow.l op("argmax")_a Q(S_t, a)$ *(Improve Policy)*
+    
+    *If* $A_t eq.not pi(S_t)$ *then break*
+    
+    $W arrow.l W dot 1/(b(A_t|S_t))$
 ]
 
+MC better for complex, long games (chess, go...). QL better for robotics.
 //TODEL
 #image("Algorithms.png")
