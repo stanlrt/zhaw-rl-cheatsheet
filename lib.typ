@@ -128,6 +128,7 @@
     region: "gb"
   )
   set heading(numbering: "1.1.")
+  set enum(numbering: "1.i.1.i.")
            
   show heading.where(level: 1): it => {
     set text(white, size: layout.font-size)
@@ -150,6 +151,7 @@
   ): it => {
     let num = counter(heading).at(it.location()).last()
     let stroke-style = if it.level == 3 { "dashed" } else { none }
+    let weight = if it.level == 3 { "regular" } else { "bold" }
   
     box(inset: (bottom: 0.4em), grid(
       columns: (1fr, auto, 1fr),
@@ -162,7 +164,7 @@
       )),
       text(
         fill: get-color(location: it.location()),
-        weight: "bold",
+        weight: weight,
         size: layout.font-size,
       )[#get-numbered-heading(it, num: num)],
       line(length: 100%, stroke: (
