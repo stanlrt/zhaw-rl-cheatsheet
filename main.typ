@@ -21,7 +21,7 @@
   - Proba $cal(P)$: proba of moving rom $S$ to $S'$ by performing $A$
   - Reward $cal(R)$: number received after transitioning to $S'$
 
-  *Markov property*: future depends on current state $s$ only, not previous history or current time step
+  *Markov property*: future depends on current state $s$ only, not previous history
 
   == Return & value
   - Cumulative *Return* $G_t & = r_(t+1) + gamma r_(t+2) + gamma^2 r_(t+3) + ...$ \
@@ -133,7 +133,7 @@ Repeat until Δ < t:
 = Q-Learning
 
 #container[
-  *Off-policy* ($max_a$), model free, TD control
+  *Off-policy* ($max_a$), model free, TD control $->$ it directly learns from the environment using temporal difference. No continuous action spaces.
 
   1. Init Q-Table at 0
   2. Use *$epsilon$*-greedy to select action (explore or exploit)
@@ -178,8 +178,8 @@ underbrace(0.1, alpha) lr([
     - *Requirements*: differentiable, outputs proba (0 to 1)
   - *Objective/score of policy*: $J(theta)$,
     equivalent to Expected Return $G$, how much return the policy gives us, *must be maximised*
-  - *Advantages*: Better convergence, often $pi$ simpler than $V(s)$/$Q(s,a)$, effective in high-dim/continuous spaces, can learn stochastic policies
-  - *Disadvantages*: local (not global) minima, policy eval. inefficient + high variance
+  - *Pros*: Better convergence, often $pi$ simpler than $V(s)$/$Q(s,a)$, effective in high-dim/continuous spaces, can learn stochastic policies
+  - *Cons*: local (not global) minima, policy eval. inefficient + high variance
 
   == Gradient-based RL
   1. Initialise $theta$
@@ -197,7 +197,7 @@ underbrace(0.1, alpha) lr([
        - $bb(E)$ is the average of the many samples we observed (we can't observe all)
     2. Update: $theta arrow.l theta + alpha nabla_theta J(theta) $
 
-  _Unvisited states don’t affect the gradient_
+  _Unvisited states don’t affect the gradient. Exploration is ensured bc it samples from the proba distrib, which means even unlikely actions get randomly picked_
 
   == REINFORCE (On-Policy)
   - *MC-based*, but *on-policy* (no random sampling). Policy needs to be differentiable (NN/logistic).
@@ -225,7 +225,7 @@ underbrace(0.1, alpha) lr([
     2. While $s eq.not$ terminal:
       1. *Action:* $a tilde pi(s, theta)$, get $s', r $ *(Actor acts)*
       2. *Adv:* $
-          delta = underbrace(G_(t:t+n), "Target") - underbrace(V(s, w), "Baseline")$
+          delta = underbrace(G_(t:t+n), "Target") - underbrace(V(s, w), "Baseline")$ #h(1fr) ($A(s,a) = Q(s,a) - V(s)$)
       3. *Critic Update:* $w arrow.l w + alpha_w delta nabla V(s) $ *(Minimise prediction error)*
       4. *Actor Update:* $theta arrow.l theta + alpha_theta gamma^t delta nabla_pi (a|s)$ *(Reinforces good actions)*
       5. *Next:* $s arrow.l s'$
@@ -360,8 +360,8 @@ underbrace(0.1, alpha) lr([
   - *Function Approx*: NN replace tables to approx. Value ($Q$)/Policy ($pi$)
   
   == Policy Optimisation (REINFORCE) (On-Policy)
-  - *Architecture*: Input = State (velocity, position); Output P(Actions)
-  - *Learning*: Update $theta$ with gradient ascent $->$ max. expected return $G$ using supervised learning
+  - *Architecture*: Input = State (_velocity, position_); Output P(Actions) _"left"_
+  - *Learning*: Update $theta$ with gradient ascent $->$ max. expected return $G$ using supervised learning. Labels = return
   - *Importance Sampling*: On-Policy $->$ reuse old episodes ("Off-Policy") $->$ more efficient: $P(pi_("new")) -> "Forward Pass"$ ; $P(pi_("old")) -> "memory"$
   - *Actor-Critic: Advantage $hat(A)$*: reduce high variance of raw returns:$ L^("IS")(theta_("old")) = hat(bb(E))_t [
   frac(pi_theta (a_t | s_t), pi_(theta_("old"))(a_t | s_t))  hat(A)_t]$
@@ -381,29 +381,32 @@ underbrace(0.1, alpha) lr([
   - *How?*: Compare $pi_("new") <> pi_("old")$: ratio of change too high $->$ clip excess $hat(A)$
 #image("PPO_Algorithm.png")
   == Deep Q-Learning (Off-Policy)
-  - *Architecture*: Input = State (velocity,..., *pixels*); Output: Q(s,a) all actions
+  - *Architecture*: Input = State (_velocity,..., *pixels*_); Output: $Q(s,a)$ all actions
   - *Loss Function*: Reward Prediction Error (MSE): $
   "Loss" = (y - Q(s, a; theta))^2
    -> "Target" (y): r + gamma max_(a') Q(s', a'; theta^-)$
-  - *Experience Replay*: Buffer($s,a,r,s'...$) to solve seq. dependent data $->$ sample random *mini-batches* breaking temp. correlation $->$ more stable *supervised learning* $->$ label = Reward Prediction Error
-  - *Target Network $hat(Q)$*: (like Double-Q) $->$ keep target fixed for $C$ steps $->$ copy $theta$ from main $Q$ $->$ *("Stabilizer" reducing non-stationarity/freq. Q-updates)*
-  - *Discount Factor*: 
-  1. Init: Buffer $D = N, Q = theta "(act,learn)", hat(Q) "(compute target)" = theta^- = theta$
-  2. Loop episodes:
-  3. Init. sequence $s_1 = {x_1}$ and preprocess $Phi={s_1}$* #h(1fr) (Prepare data>NN)*
-  4. Loop Steps $t=1...T$
-   1. $epsilon$-greedy $->$ rand. $a$ 
-   2. otherwise $a_t = op("argmax")Q(Phi(s_t),a;theta)$ #h(1fr) *(Forward Pass)*
-   3. execute $a -> r$ and image $x_(t+1)$ #h(1fr) *(Observe env)*
-   4. Store Transitions in Buffer $D = (Phi_t,a_t,r_t,Phi_(t+1))$ #h(1fr) *(Save to memory)*
-   5. Sample random minibatch of transitions $(Phi_j,a_j,r_j,Phi_(j+1))$
-   6. Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
-   7. Gradient Descent step on $(y - Q(s, a; theta))^2$ #h(1fr) *(Supervised Learning)*
-   8. Every $C$ steps $hat(Q)=Q$ #h(1fr) *(copy from params to stabiliser)*
+  - *Experience Replay*: Buffer($overbrace(s, "input"), overbrace(a, "output"), overbrace(r, "label"),s'...$) to solve seq. dependent data $->$ sample random *mini-batches* breaking temp. correlation $->$ more stable *supervised learning* $->$ 
+  - *Label* = Target $y$ constructed via Bellman Equation
+  - *Loss*: Reward prediction error
+  - *Target Network $hat(Q)$*: (like Double-Q) $->$ keep target fixed for $C$ steps $->$ copy $theta$ from main $Q$ $->$ *("Stabiliser" reducing non-stationarity/freq. Q-updates)*
+  - *Discount Factor*: $gamma$ balances immediate vs. future rewards (0 = short-sighted, 1 = far-sighted)
+  
+  + Init: Buffer $B$ of size $N$, $Q_("main") = theta, Q_("target") = theta^- = theta$
+  + Loop episodes:
+    // + Init. sequence $s_1 = {x_1}$ and preprocess $Phi={s_1}$* #h(1fr) (Prepare data>NN)*
+    + Loop steps $t=1...T$
+     + $epsilon$-greedy $->$ rand. $a$
+     + otherwise $a_t = op("argmax")Q(s_t,a;theta)$ #h(1fr) *(Forward Pass)*
+     + execute $a -> r$ and image $x_(t+1)$ #h(1fr) *(Observe env)*
+     + Store transition in Buffer $B = (s_t,a_t,r_t,s_(t+1))$ #h(1fr) *(Save to memory)*
+     + Sample random minibatch of transitions $(s_j,a_j,r_j,s_(j+1))$
+     + Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')gamma hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
+     + $theta <-$ Gradient Descent step on $(y - Q(s, a; theta))^2$ *(Supervised Learning)*
+     + Every $C$ steps $hat(Q)=Q$ #h(1fr) ($theta^-=theta)$ *(copy from params to stabiliser)*
    
 ]
 
-= ML Ops
+= MLOps
 #container[
   == Problem definition 
   Is RL the right solution? Sequential decision making, future outcomes important, agent+env
@@ -427,7 +430,7 @@ underbrace(0.1, alpha) lr([
   === Reward-engineering (critical)
   - Avoid plateau (no reward for many states, and massive for some) _e.g.: use distance based rewards (more and more points closer to treasure)_
   - Compound rewards (reward multiple unrelated aspects) \ _e.g. safety, comfort, distance to destination_
-  - *RHLF*: 
+  - *RHLF*: use human feedback to train reward function in supervised way. Must be constrained so tuned model doesn't drift too far.
 
   === Policies
   On- or off-policy? Actor-critic?
@@ -470,6 +473,11 @@ underbrace(0.1, alpha) lr([
     7. *Accountability*: Defining who is responsible when things go wrong.
   - *Assessment*: IEEE, ISO, certificates, EASA
   - *Compliance*: processes, docu, criteria, metrics, algos
+  
+  == RL Specific
+  - *Learning Problem*: Unlike static SW, deployed RL agents can continue to learn and might behave differently after some time $->$ recertify!!
+  -   $->$ *Freezing Solution*: *Freeze* after certification until deployment
+  - *Reward Engineering*: Abstract ethical concepts (like fairness/bias) must be translated into math. metrics in the Reward Function $->$ force agent to optimize for trustworthiness alongside primary goal
 ]
 
 MC better for complex, long games (chess, go...$->$ sparse rewards at the end). QL better for robotics (require immediate feedback, continuous envs..
