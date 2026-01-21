@@ -215,7 +215,7 @@ underbrace(0.1, alpha) lr([
 #container[
   - *Goal:* Learn Policy $(pi_theta)$ and Value $(V_w)$ simultaneously.
   - *Concept:* Use the Critic (learned value function) to rate the decision by the Actor (policy function) *at every step*
-  - *Advantage* $(delta)$: Using a baseline $(V)$ to reduce variance/instability, and simultaneity for faster learning.
+  - *Advantage* $(delta)$: Using a baseline $(V)$ to reduce variance/instability, and simultaneity for faster learning $->$ *how much better than average?*.
   - *n-step-Approach*: looking ahead multiple steps (s, r) to not wait for entire episode. + "Ground truth" replace inaccurate estimations, - wait for gathering estimations
 
   == REINFORCE with baseline, advantage + n-step
@@ -380,6 +380,7 @@ underbrace(0.1, alpha) lr([
   - *Concept*: Replace complex "trust region" with clipping function in Loss
   - *How?*: Compare $pi_("new") <> pi_("old")$: ratio of change too high $->$ clip excess $hat(A)$
 #image("PPO_Algorithm.png")
+*Stability*: PPO is robust/easy to tune (via clipped objective limiting drastic updates), while DQN suffers from instability (non-i.i.d. data, moving targets) requiring careful tuning of Replay Buffers and Target Networks
   == Deep Q-Learning (Off-Policy)
   - *Architecture*: Input = State (_velocity,..., *pixels*_); Output: $Q(s,a)$ all actions
   - *Loss Function*: Reward Prediction Error (MSE): $
@@ -403,6 +404,7 @@ underbrace(0.1, alpha) lr([
      + Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')gamma hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
      + $theta <-$ Gradient Descent step on $(y - Q(s, a; theta))^2$ *(Supervised Learning)*
      + Every $C$ steps $hat(Q)=Q$ #h(1fr) ($theta^-=theta)$ *(copy from params to stabiliser)*
+  - *Maximization Bias*: NNs worsen overestimation (noise + max operator); Double DQN fixes this by decoupling action selection (using Main Net) from value evaluation (using Target Net)
    
 ]
 
