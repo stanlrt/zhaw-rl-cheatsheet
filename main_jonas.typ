@@ -62,6 +62,7 @@
 = Algorithm Families
 
 #container[
+  *MC*: complex, long games (chess, go...$->$ sparse rewards at the end). *TD/Q*: robotics (require immediate feedback, continuous envs..
   == Monte-Carlo
   - *Concept:* Complete whole trajectory (episode) until terminal state before updating the policy (DFS-like)
   - *No Bootstrapping*: Update estimates based on actual total return $G$
@@ -391,20 +392,30 @@ underbrace(0.1, alpha) lr([
   - *Loss*: Reward prediction error
   - *Target Network $hat(Q)$*: (like Double-Q) $->$ keep target fixed for $C$ steps $->$ copy $theta$ from main $Q$ $->$ *("Stabiliser" reducing non-stationarity/freq. Q-updates)*
   - *Discount Factor*: $gamma$ balances immediate vs. future rewards (0 = short-sighted, 1 = far-sighted)
-  
-  + Init: Buffer $B$ of size $N$, $Q_("main") = theta, Q_("target") = theta^- = theta$
-  + Loop episodes:
-    // + Init. sequence $s_1 = {x_1}$ and preprocess $Phi={s_1}$* #h(1fr) (Prepare data>NN)*
-    + Loop steps $t=1...T$
-     + $epsilon$-greedy $->$ rand. $a$
-     + otherwise $a_t = op("argmax")Q(s_t,a;theta)$ #h(1fr) *(Forward Pass)*
-     + execute $a -> r$ and image $x_(t+1)$ #h(1fr) *(Observe env)*
-     + Store transition in Buffer $B = (s_t,a_t,r_t,s_(t+1))$ #h(1fr) *(Save to memory)*
-     + Sample random minibatch of transitions $(s_j,a_j,r_j,s_(j+1))$
-     + Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')gamma hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
-     + $theta <-$ Gradient Descent step on $(y - Q(s, a; theta))^2$ *(Supervised Learning)*
-     + Every $C$ steps $hat(Q)=Q$ #h(1fr) ($theta^-=theta)$ *(copy from params to stabiliser)*
-  - *Maximization Bias*: NNs worsen overestimation (noise + max operator); Double DQN fixes this by decoupling action selection (using Main Net) from value evaluation (using Target Net)
+  #text(size: 3.83pt)[
+  + Initialise action-value network $Q(s, a; theta)$ with random weights $theta$.
+  + Initialise target network $hat(Q)(s, a; theta^-)$ with weights $theta^- = theta$.
+  + Initialise replay buffer $B$ with capacity $N$.
+  + Pre-populate Buffer: Run a random policy for $k$ steps, storing each transition $(s, a, r, s')$ in $B$ until it has sufficient data for sampling.
+  + Loop for each episode:
+    + Initialise state $s$.
+    + Loop for each time step $t$:
+      + Select action $a$:
+        - With probability $epsilon$, select a random action.
+        - Otherwise, select $a = op("argmax")_a Q(s, a; theta)$.
+      + Execute action $a$, observe reward $r$ and next state $s'$.
+      + Store transition $(s, a, r, s')$ in buffer $B$.
+        - Note: If $B$ is full, discard the oldest transition.
+      + *Sample Minibatch:* Select a random batch of transitions $(s_j, a_j, r_j, s'_j)$ from $B$.
+        - *Clarification:* We sample *random transitions*, not full trajectories, to break temporal correlations.
+      + *Calculate Targets* $y_j$ for the batch:
+        - If $s'_j$ is terminal: $y_j = r_j$.
+        - Otherwise: $y_j = r_j + gamma max_(a') hat(Q)(s'_j, a'; theta^-)$.
+      + *Update $Q$:* Perform a gradient descent step on the loss $(y_j - Q(s_j, a_j; theta))^2$ with respect to parameters $theta$.
+      + *Update Target Network:* Every $C$ steps, set $theta^- arrow.l theta$.
+      + $s arrow.l s'$.
+    ]
+  - *Maximization Bias*: NNs worsen overestimation (noise + max operator); Double DQN fix $->$ decoupling action selection (using Main Net) from value evaluation (using Target Net)
    
 ]
 
@@ -426,19 +437,21 @@ underbrace(0.1, alpha) lr([
   - Choose type (binary, discrete, continuous)
   - Decide if simultaneous actions allowed _(e.g. up+rotate)_
   - Smoothen behaviour
-    - frame-skipping to simulate huma reaction time, 
+    - frame-skipping to simulate huma reaction time + lower CPU, 
     - action rate limiting to avoid many fast different actions (temporal discretisation)
       
   === Reward-engineering (critical)
   - Avoid plateau (no reward for many states, and massive for some) _e.g.: use distance based rewards (more and more points closer to treasure)_
   - Compound rewards (reward multiple unrelated aspects) \ _e.g. safety, comfort, distance to destination_
-  - *RHLF*: use human feedback to train reward function in supervised way. Must be constrained so tuned model doesn't drift too far.
+  - *Reward Hacking:* Reward shaping = "double-edged sword": if engineered reward (proxy) not perfectly corr. with true goal $->$ agent exploit loopholes $->$ max. score without objective (hiding instead of playing)
+  - *RHLF*: use human feedback to train reward model in supervised way $->$ fine-tune LLM (PPO) constrain to prevent drift from lang. abilities
+  - *Sparse Rewards*:  Credit Assignment issues (cannot identify which actions caused success) and Inefficient Exploration (agent wanders blindly without feedback) $->$ *Imitation Learning*: Supervised Learning on Expert Demonstrations/ *Intermediate Rewards*: Adding dense feedback for progress (e.g., distance to goal)
 
   === Policies
   On- or off-policy? Actor-critic?
   
   == Modelling + impl.
-  - Choose algo:
+  #text(size: 4.5pt)[- Choose algo:
     1. Simplify the problem and try the algo
     2. Do hyperparam search
     3. Visualise and interpret plots
@@ -451,7 +464,7 @@ underbrace(0.1, alpha) lr([
   - Design scaling (distributed implementation)
     1. Can env be sampled (_e.g. Lunar Lander_)
     2. Synchronisation mechanism
-    3. Separate actor (generate experience), learner (find policy), parameters (allows scaling with multiple parallel configs). Shared replay buffer.
+    3. Separate actor (generate experience), learner (find policy), parameters (allows scaling with multiple parallel configs). Shared replay buffer.]
 
   == Eval + deployment
   - Policy evaluation (how well the agent policy solves the problem). Metrics: sum of rewards, average rewards, stat. comparison of policies
@@ -461,7 +474,7 @@ underbrace(0.1, alpha) lr([
 
 = Trustworthy AI
 #container[
-  - *Warning calls*: 2016 ProPublica report on discriminatory recidivism, 2018 Google Project Maven protests, 2019 OpenAI release of unsafe models
+  - *Warning calls*: 2016 ProPublica $->$ discriminatory recidivism, 2018 Google Project Maven protests, 2019 OpenAI release unsafe models
   - *AI Act*
     1. *Agency & Oversight*: Humans must oversee AI decisions
       - Human-in-the-loop (reviews every decision, e.g., doctors)
@@ -481,7 +494,5 @@ underbrace(0.1, alpha) lr([
   -   $->$ *Freezing Solution*: *Freeze* after certification until deployment
   - *Reward Engineering*: Abstract ethical concepts (like fairness/bias) must be translated into math. metrics in the Reward Function $->$ force agent to optimize for trustworthiness alongside primary goal
 ]
-
-MC better for complex, long games (chess, go...$->$ sparse rewards at the end). QL better for robotics (require immediate feedback, continuous envs..
 
 #image("Algorithms.png")

@@ -62,6 +62,8 @@
 = Algorithm Families
 
 #container[
+  *MC*: complex, long games (chess, go...$->$ sparse rewards at the end). *TD/Q*: robotics (require immediate feedback, continuous envs..
+  
   == Monte-Carlo
   - *Concept:* Complete whole trajectory (episode) until terminal state before updating the policy (DFS-like)
   - *No Bootstrapping*: Update estimates based on actual total return $G$
@@ -197,7 +199,9 @@ underbrace(0.1, alpha) lr([
        - $bb(E)$ is the average of the many samples we observed (we can't observe all)
     2. Update: $theta arrow.l theta + alpha nabla_theta J(theta) $
 
-  _Unvisited states don’t affect the gradient. Exploration is ensured bc it samples from the proba distrib, which means even unlikely actions get randomly picked_
+  _Unvisited states don’t affect the gradient. \ Exploration is ensured bc it samples from the proba distrib, which means even unlikely actions get randomly picked \ Why ln trick? Allows agent to update $pi$ using real samples trajs, rather than knowing the derivative of the entire environment_
+
+  #colbreak()
 
   == REINFORCE (On-Policy)
   - *MC-based*, but *on-policy* (no random sampling). Policy needs to be differentiable (NN/logistic).
@@ -366,19 +370,19 @@ underbrace(0.1, alpha) lr([
   - *Actor-Critic: Advantage $hat(A)$*: reduce high variance of raw returns:$ L^("IS")(theta_("old")) = hat(bb(E))_t [
   frac(pi_theta (a_t | s_t), pi_(theta_("old"))(a_t | s_t))  hat(A)_t]$
   === TRPO (Trust Region Policy Optimization) 
-  - *Trust Region*: Boundary/Constraint on difference $pi_("old")->pi_("new")$ $delta = op("KL Divergence")$ $->$ ensure improvement without overstepping  
+  - *Trust Region*: Boundary/Constraint on difference $pi_("old")->pi_("new")$ \ $delta = op("KL Divergence")$ $->$ ensure improvement without overstepping  
   - *Pros*: Stability, prevent 1 update ruin policy/performance collapse
   - *Cons*: Efficiency: KL Divergence complex/computational inefficient
-  + Initialize $theta$ arbitrarily
+  + Initialise $theta$ arbitrarily
   + *for* iteration = 1, 2, .... do:
-  + #h(2em) Run policy $( dot | dot , theta)$ _(fixed number of steps or trajectories)_
-  + #h(2em) Estimate Advantage $(hat(A)_t)$ for all timesteps
-  + #h(2em) Update parameters $theta$: Maximize
-     $ hat(bb(E))_t [ frac(pi_theta (a_t | s_t), pi_(theta_"old") (a_t | s_t)) hat(A)_t ] "Subject to:" hat(bb(E))_t [ K L [pi_(theta_"old") (dot | s_t), pi_theta (dot | s_t)] ] <= delta $
-  + *endfor*
+    + Run policy $pi( a|s, theta)$ _(fixed number of steps or trajectories)_
+    + Estimate Advantage $(hat(A)_t)$ for all timesteps
+    + Update parameters $theta$: Maximise
+       $ hat(bb(E))_t [ frac(pi_theta (a_t | s_t), pi_(theta_"old") (a_t | s_t)) hat(A)_t ] "Subject to:" hat(bb(E))_t [ K L [pi_(theta_"old") (dot | s_t), pi_theta (dot | s_t)] ] <= delta $
+       
   === PPO (Proximal Policy Optimization)
   - *Concept*: Replace complex "trust region" with clipping function in Loss
-  - *How?*: Compare $pi_("new") <> pi_("old")$: ratio of change too high $->$ clip excess $hat(A)$
+  - *How?*: Compare $pi_("new") / pi_("old")$: ratio of change too high $->$ clip excess $hat(A)$
 #image("PPO_Algorithm.png")
 *Stability*: PPO is robust/easy to tune (via clipped objective limiting drastic updates), while DQN suffers from instability (non-i.i.d. data, moving targets) requiring careful tuning of Replay Buffers and Target Networks
   == Deep Q-Learning (Off-Policy)
@@ -392,18 +396,43 @@ underbrace(0.1, alpha) lr([
   - *Target Network $hat(Q)$*: (like Double-Q) $->$ keep target fixed for $C$ steps $->$ copy $theta$ from main $Q$ $->$ *("Stabiliser" reducing non-stationarity/freq. Q-updates)*
   - *Discount Factor*: $gamma$ balances immediate vs. future rewards (0 = short-sighted, 1 = far-sighted)
   
-  + Init: Buffer $B$ of size $N$, $Q_("main") = theta, Q_("target") = theta^- = theta$
-  + Loop episodes:
-    // + Init. sequence $s_1 = {x_1}$ and preprocess $Phi={s_1}$* #h(1fr) (Prepare data>NN)*
-    + Loop steps $t=1...T$
-     + $epsilon$-greedy $->$ rand. $a$
-     + otherwise $a_t = op("argmax")Q(s_t,a;theta)$ #h(1fr) *(Forward Pass)*
-     + execute $a -> r$ and image $x_(t+1)$ #h(1fr) *(Observe env)*
-     + Store transition in Buffer $B = (s_t,a_t,r_t,s_(t+1))$ #h(1fr) *(Save to memory)*
-     + Sample random minibatch of transitions $(s_j,a_j,r_j,s_(j+1))$
-     + Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')gamma hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
-     + $theta <-$ Gradient Descent step on $(y - Q(s, a; theta))^2$ *(Supervised Learning)*
-     + Every $C$ steps $hat(Q)=Q$ #h(1fr) ($theta^-=theta)$ *(copy from params to stabiliser)*
+  // + Init: Buffer $B$ of size $N$, $Q_("main") = theta, Q_("target") = theta^- = theta$
+  // + Loop episodes:
+  //   // + Init. sequence $s_1 = {x_1}$ and preprocess $Phi={s_1}$* #h(1fr) (Prepare data>NN)*
+  //   + Loop steps $t=1...T$
+  //    + $epsilon$-greedy $->$ rand. $a$
+  //    + otherwise $a_t = op("argmax")Q(s_t,a;theta)$ #h(1fr) *(Forward Pass)*
+  //    + execute $a -> r$ and image $x_(t+1)$ #h(1fr) *(Observe env)*
+  //    + Store transition in Buffer $B = (s_t,a_t,r_t,s_(t+1))$ #h(1fr) *(Save to memory)*
+  //    + Sample random minibatch of transitions $(s_j,a_j,r_j,s_(j+1))$
+  //    + Terminated? $-> y_j = r_j$, else $y_j=r_j op("max")_(a')gamma hat(Q)(Phi_(j+1),a';theta^-)$ *(target y)*
+  //    + $theta <-$ Gradient Descent step on $(y - Q(s, a; theta))^2$ *(Supervised Learning)*
+  //    + Every $C$ steps $hat(Q)=Q$ #h(1fr) ($theta^-=theta)$ *(copy from params to stabiliser)*
+
+  #text(size: 3.83pt)[
+  + Initialise action-value network $Q(s, a; theta)$ with random weights $theta$.
+  + Initialise target network $hat(Q)(s, a; theta^-)$ with weights $theta^- = theta$.
+  + Initialise replay buffer $B$ with capacity $N$.
+  + Pre-populate Buffer: Run a random policy for $k$ steps, storing each transition $(s, a, r, s')$ in $B$ until it has sufficient data for sampling.
+  + Loop for each episode:
+    + Initialise state $s$.
+    + Loop for each time step $t$:
+      + Select action $a$:
+        - With probability $epsilon$, select a random action.
+        - Otherwise, select $a = op("argmax")_a Q(s, a; theta)$.
+      + Execute action $a$, observe reward $r$ and next state $s'$.
+      + Store transition $(s, a, r, s')$ in buffer $B$.
+        - Note: If $B$ is full, discard the oldest transition.
+      + *Sample Minibatch:* Select a random batch of transitions $(s_j, a_j, r_j, s'_j)$ from $B$.
+        - *Clarification:* We sample *random transitions*, not full trajectories, to break temporal correlations.
+      + *Calculate Targets* $y_j$ for the batch:
+        - If $s'_j$ is terminal: $y_j = r_j$.
+        - Otherwise: $y_j = r_j + gamma max_(a') hat(Q)(s'_j, a'; theta^-)$.
+      + *Update $Q$:* Perform a gradient descent step on the loss $(y_j - Q(s_j, a_j; theta))^2$ with respect to parameters $theta$.
+      + *Update Target Network:* Every $C$ steps, set $theta^- arrow.l theta$.
+      + $s arrow.l s'$.
+    ]
+  
   - *Maximization Bias*: NNs worsen overestimation (noise + max operator); Double DQN fixes this by decoupling action selection (using Main Net) from value evaluation (using Target Net)
    
 ]
@@ -481,7 +510,5 @@ underbrace(0.1, alpha) lr([
   -   $->$ *Freezing Solution*: *Freeze* after certification until deployment
   - *Reward Engineering*: Abstract ethical concepts (like fairness/bias) must be translated into math. metrics in the Reward Function $->$ force agent to optimize for trustworthiness alongside primary goal
 ]
-
-MC better for complex, long games (chess, go...$->$ sparse rewards at the end). QL better for robotics (require immediate feedback, continuous envs..
 
 #image("Algorithms.png")
